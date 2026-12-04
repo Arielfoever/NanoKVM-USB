@@ -26,8 +26,16 @@ func fourCC(_ code: FourCharCode) -> String {
 }
 
 func discoverDevices() -> [AVCaptureDevice] {
-  AVCaptureDevice.DiscoverySession(
-    deviceTypes: [.external, .builtInWideAngleCamera],
+  // External capture devices only: the KVM path must never fall back to the
+  // Mac's built-in camera.
+  let types: [AVCaptureDevice.DeviceType]
+  if #available(macOS 14.0, *) {
+    types = [.external]
+  } else {
+    types = [.externalUnknown]
+  }
+  return AVCaptureDevice.DiscoverySession(
+    deviceTypes: types,
     mediaType: .video,
     position: .unspecified
   ).devices
