@@ -22,6 +22,7 @@ const en = {
       video: 'Video',
       audio: 'Audio',
       recorder: 'Recorder',
+      screenshot: 'Screenshot',
       fullscreen: 'Fullscreen',
       settings: 'Settings',
       serial: 'Serial',
@@ -117,6 +118,9 @@ const en = {
       },
       keyboard: {
         title: 'Keyboard'
+      },
+      menu: {
+        title: 'Menu'
       },
       keyboardLayout: {
         title: 'Keyboard Layout'

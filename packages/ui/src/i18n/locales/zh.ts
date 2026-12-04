@@ -20,6 +20,7 @@ const zh = {
       video: '视频',
       audio: '音频',
       recorder: '录制',
+      screenshot: '截图',
       fullscreen: '全屏',
       settings: '设置',
       serial: '串口',
@@ -104,6 +105,9 @@ const zh = {
       },
       keyboard: {
         title: '键盘'
+      },
+      menu: {
+        title: '菜单'
       },
       keyboardLayout: {
         title: '目标键盘布局'
