@@ -319,17 +319,21 @@ func findSerialPorts() -> [String] {
 }
 
 func findCaptureDevices() -> [AVCaptureDevice] {
-    var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera]
-    if #available(macOS 14.0, *) { types.insert(.external, at: 0) }
-    else { types.insert(.externalUnknown, at: 0) }
+    // Only external USB capture devices. Never enumerate the Mac's built-in
+    // camera: offering it would let a user accidentally send their local
+    // webcam to the controlled machine.
+    let types: [AVCaptureDevice.DeviceType]
+    if #available(macOS 14.0, *) { types = [.external] }
+    else { types = [.externalUnknown] }
     return AVCaptureDevice.DiscoverySession(
         deviceTypes: types, mediaType: .video, position: .unspecified).devices
 }
 
 func findAudioCaptureDevices() -> [AVCaptureDevice] {
-    var types: [AVCaptureDevice.DeviceType]
-    if #available(macOS 14.0, *) { types = [.external, .microphone] }
-    else { types = [.externalUnknown, .builtInMicrophone] }
+    // Same rule for audio: only external devices, no built-in microphone.
+    let types: [AVCaptureDevice.DeviceType]
+    if #available(macOS 14.0, *) { types = [.external] }
+    else { types = [.externalUnknown] }
     return AVCaptureDevice.DiscoverySession(
         deviceTypes: types, mediaType: .audio, position: .unspecified).devices
         .filter { !$0.uniqueID.contains("CADefaultDeviceAggregate") }
