@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button, Divider, InputNumber, Modal, Popover } from 'antd'
 import clsx from 'clsx'
-import { useAtom, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { MonitorIcon, Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { resolutionAtom } from '@/jotai/device.ts'
+import { captureModeAtom, resolutionAtom } from '@/jotai/device.ts'
 import { isKeyboardEnableAtom } from '@/jotai/keyboard.ts'
 import { camera } from '@/libs/media/camera.ts'
 import * as storage from '@/libs/storage'
@@ -13,6 +13,7 @@ import type { Resolution as VideoResolution } from '@/types'
 
 export const Resolution = () => {
   const { t } = useTranslation()
+  const captureMode = useAtomValue(captureModeAtom)
   const setIsKeyboardEnable = useSetAtom(isKeyboardEnableAtom)
   const [resolution, setResolution] = useAtom(resolutionAtom)
 
@@ -71,16 +72,16 @@ export const Resolution = () => {
   }
 
   async function updateResolution(w: number, h: number) {
+    // In capture mode the native helper owns the device; App.tsx restarts it
+    // when the resolution atom changes — don't touch the getUserMedia camera.
+    if (captureMode) return
+
     try {
       await camera.updateResolution(w, h)
     } catch (err) {
       console.log(err)
       return
     }
-
-    const video = document.getElementById('video') as HTMLVideoElement
-    if (!video) return
-    video.srcObject = camera.getStream()
 
     setResolution({ width: w, height: h })
     storage.setVideoResolution(w, h)

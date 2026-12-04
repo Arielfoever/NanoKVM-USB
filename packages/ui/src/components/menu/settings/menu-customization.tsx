@@ -152,9 +152,6 @@ export const MenuCustomization = () => {
     })
   }
 
-  const visibleMenuItems = localConfig.visibleItems.filter(
-    (id): id is MenuItemId => !isSubMenuItem(id)
-  )
   const hiddenMenuItems = MENU_ITEMS_META.filter((meta) =>
     localConfig.hiddenItems.includes(meta.id)
   )
