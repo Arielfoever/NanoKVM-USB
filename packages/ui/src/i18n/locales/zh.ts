@@ -92,6 +92,15 @@ const zh = {
         menu: '菜单栏',
         menuTips: '启动时是否打开菜单栏'
       },
+      keyboard: {
+        title: '键盘'
+      },
+      keyboardLayout: {
+        title: '目标键盘布局'
+      },
+      pasteSpeed: {
+        title: '粘贴速度'
+      },
       update: {
         title: '更新',
         latest: '已经是最新版本。',
