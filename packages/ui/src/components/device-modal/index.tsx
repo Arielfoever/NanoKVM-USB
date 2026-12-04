@@ -13,7 +13,6 @@ import {
 } from '@/jotai/device.ts'
 import { isDeviceReady, isPreviewAvailable } from '@/libs/device/state.ts'
 import * as storage from '@/libs/storage'
-import { getPlatform } from '@/services'
 
 import { SerialPort } from './serial-port'
 import { Video } from './video'
@@ -28,9 +27,6 @@ export const DeviceModal = () => {
   const [previewMode, setPreviewMode] = useAtom(previewModeAtom)
 
   const [errMsg, setErrMsg] = useState('')
-
-  const transport = getPlatform().transport
-  const supportsEnumeration = transport.supportsEnumeration()
 
   const isReady = isDeviceReady(videoState, serialState)
   const canPreview = isPreviewAvailable(videoState, serialState)
@@ -71,18 +67,16 @@ export const DeviceModal = () => {
         <Video setErrMsg={setErrMsg} />
         <SerialPort setErrMsg={setErrMsg} />
 
-        {supportsEnumeration && (
-          <div className="flex w-[280px] items-center justify-between">
-            <span className="text-sm text-neutral-400">{t('modal.autoReconnect')}</span>
-            <Switch
-              value={autoReconnect}
-              onChange={(enabled) => {
-                setAutoReconnect(enabled)
-                storage.setAutoReconnect(enabled)
-              }}
-            />
-          </div>
-        )}
+        <div className="flex w-[280px] items-center justify-between">
+          <span className="text-sm text-neutral-400">{t('modal.autoReconnect')}</span>
+          <Switch
+            value={autoReconnect}
+            onChange={(enabled) => {
+              setAutoReconnect(enabled)
+              storage.setAutoReconnect(enabled)
+            }}
+          />
+        </div>
 
         {canPreview && (
           <div className="flex w-[280px] flex-col items-center space-y-2">
