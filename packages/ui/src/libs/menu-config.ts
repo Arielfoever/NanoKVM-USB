@@ -362,13 +362,18 @@ export function validateMenuConfig(config: MenuConfig): MenuConfig {
   const allMenuItems = new Set<MenuItemId>(MENU_ITEMS_META.map((m) => m.id))
   const allSubItems = new Set<SubMenuItemId>(SUB_MENU_ITEMS_META.map((m) => m.id))
 
+  // 防御性解析：localStorage 可能被手工/旧版本写坏，任何字段都当作不可信输入
+  const source = config && typeof config === 'object' ? config : DEFAULT_MENU_CONFIG
+
   // Separate menu items and promoted submenu items in visibleItems
-  const promotedItems = Array.isArray(config.promotedItems) ? config.promotedItems : []
+  const promotedItems = Array.isArray(source.promotedItems) ? source.promotedItems : []
   const visibleItems: (MenuItemId | SubMenuItemId)[] = []
-  const hiddenItems = [...(config.hiddenItems ?? [])]
+  const hiddenItems = Array.isArray(source.hiddenItems) ? [...source.hiddenItems] : []
 
   // Process visible items - keep valid menu items and promoted submenu items
-  for (const item of config.visibleItems ?? []) {
+  for (const item of Array.isArray(source.visibleItems) ? source.visibleItems : []) {
+    if (typeof item !== 'string') continue
+
     if (isSubMenuItem(item)) {
       if (allSubItems.has(item) && promotedItems.includes(item)) {
         visibleItems.push(item)
@@ -398,8 +403,18 @@ export function validateMenuConfig(config: MenuConfig): MenuConfig {
   const validHidden = hiddenItems.filter((item) => allMenuItems.has(item))
 
   // Validate submenus - use defaults if not present or merge missing items
-  const subMenus = config.subMenus ?? DEFAULT_MENU_CONFIG.subMenus
-  const hiddenSubItems = Array.isArray(config.hiddenSubItems) ? config.hiddenSubItems : []
+  const rawSubMenus =
+    source.subMenus && typeof source.subMenus === 'object'
+      ? source.subMenus
+      : DEFAULT_MENU_CONFIG.subMenus
+  const subMenus = {
+    video: Array.isArray(rawSubMenus.video) ? rawSubMenus.video : DEFAULT_VIDEO_SUB_ITEMS,
+    keyboard: Array.isArray(rawSubMenus.keyboard)
+      ? rawSubMenus.keyboard
+      : DEFAULT_KEYBOARD_SUB_ITEMS,
+    mouse: Array.isArray(rawSubMenus.mouse) ? rawSubMenus.mouse : DEFAULT_MOUSE_SUB_ITEMS
+  }
+  const hiddenSubItems = Array.isArray(source.hiddenSubItems) ? source.hiddenSubItems : []
 
   // Ensure all submenu items exist (excluding promoted ones)
   const validateSubMenu = <T extends SubMenuItemId>(items: T[], defaults: T[]): T[] => {

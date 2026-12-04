@@ -49,18 +49,30 @@ jobs:
 
       - name: Determine release version and tag
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          # 事件名/输入通过 env 传入，绝不把表达式直接拼进 shell；版本号必须通过
+          # semver 白名单校验后才能进入后续 run 步骤，避免恶意 tag 命令注入。
+          if [ "$EVENT_NAME" = "push" ]; then
             TAG="${GITHUB_REF_NAME}"
             VERSION="${TAG#v}"
           else
-            INPUT_VER="${{ inputs.version }}"
-            if [ -n "$INPUT_VER" ]; then
-              VERSION="${INPUT_VER#v}"
+            if [ -n "$INPUT_VERSION" ]; then
+              VERSION="${INPUT_VERSION#v}"
             else
               VERSION=$(jq -r .version package.json)
             fi
             TAG="v${VERSION}"
+          fi
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid release version: ${VERSION}"
+            exit 1
+          fi
+          if [ "$TAG" != "v${VERSION}" ]; then
+            echo "::error::Tag ${TAG} does not match version v${VERSION}"
+            exit 1
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -104,6 +116,8 @@ jobs:
     needs: create-tag
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -111,7 +125,9 @@ jobs:
           ref: ${{ needs.create-tag.outputs.release_tag }}
 
       - name: Sync package versions to release tag
-        run: node tools/update-version.mjs "${{ needs.create-tag.outputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ needs.create-tag.outputs.version }}
+        run: node tools/update-version.mjs "$RELEASE_VERSION"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -131,9 +147,11 @@ jobs:
         run: pnpm --filter @nanokvm/browser build
 
       - name: Create browser archive
+        env:
+          TAG: ${{ needs.create-tag.outputs.release_tag }}
         run: |
           cd apps/browser/dist
-          zip -r "../nanokvm-usb-browser-${{ needs.create-tag.outputs.release_tag }}.zip" .
+          zip -r "../nanokvm-usb-browser-${TAG}.zip" .
           cd ..
 
       - name: Upload browser artifact
@@ -148,6 +166,8 @@ jobs:
     needs: create-tag
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -179,7 +199,9 @@ jobs:
           ref: ${{ needs.create-tag.outputs.release_tag }}
 
       - name: Sync package versions to release tag
-        run: node tools/update-version.mjs "${{ needs.create-tag.outputs.version }}"
+        env:
+          RELEASE_VERSION: ${{ needs.create-tag.outputs.version }}
+        run: node tools/update-version.mjs "$RELEASE_VERSION"
 
       - name: Cache Electron and electron-builder toolchains
         uses: actions/cache@v6

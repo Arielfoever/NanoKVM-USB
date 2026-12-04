@@ -87,6 +87,21 @@ export const PasteDialog = () => {
     cancelRef.current = false
     setState((prev) => ({ ...prev, isPasting: true, progress: 0, currentChar: 0 }))
 
+    try {
+      await runPaste()
+    } catch (err) {
+      // 串口断开等失败必须复位，否则 isPasting 永远为 true，模态框会永久卡死
+      console.error('paste failed:', err)
+      try {
+        await getDevice().sendKeyboardData([0, 0, 0, 0, 0, 0, 0, 0])
+      } catch {
+        // ignore: best-effort key release
+      }
+      setState((prev) => ({ ...prev, isOpen: false, isPasting: false, text: '' }))
+    }
+  }
+
+  async function runPaste(): Promise<void> {
     const layout: LayoutMap = getLayoutById(state.layoutId)
     const text = state.text
     const keyDownDelay = pasteSpeed
