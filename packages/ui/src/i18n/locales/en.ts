@@ -73,6 +73,11 @@ const en = {
       cancel: 'Cancel',
       pressStopToCancel: 'Press Stop to cancel'
     },
+    screenshot: {
+      fullScreen: 'Full Screen',
+      selectArea: 'Select Area',
+      dragToSelect: 'Drag to select area. Press Escape to cancel.'
+    },
     mouse: {
       cursor: {
         title: 'Cursor',
