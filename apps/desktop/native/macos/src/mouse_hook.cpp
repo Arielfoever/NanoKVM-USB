@@ -12,6 +12,8 @@ static CFRunLoopSourceRef g_runLoopSource = nullptr;
 static CFRunLoopRef g_tapRunLoop = nullptr;
 static std::thread g_tapThread;
 static std::atomic<bool> g_running{false};
+static std::atomic<bool> g_stopRequested{false};
+static std::atomic<bool> g_tsfnCreated{false};
 
 // Side-button identifiers emitted to JS (match Linux BTN_SIDE / BTN_EXTRA naming).
 static const int kButtonSide = 0;
@@ -211,6 +213,8 @@ static Napi::Value StartHook(const Napi::CallbackInfo &info) {
 
   Napi::Function callback = info[1].As<Napi::Function>();
   g_tsfn = Napi::ThreadSafeFunction::New(env, callback, "MouseHookCallback", 0, 1);
+  g_tsfnCreated = true;
+  g_stopRequested = false;
   g_running = true;
 
   g_tapThread = std::thread([]() {
@@ -228,6 +232,16 @@ static Napi::Value StartHook(const Napi::CallbackInfo &info) {
       return;
     }
 
+    if (g_stopRequested) {
+      // StopHook() raced this thread before the run loop existed. Clean up and
+      // let join in StopHook() finish; CFRunLoopRun would otherwise block forever.
+      CGEventTapEnable(g_eventTap, false);
+      CFRelease(g_eventTap);
+      g_eventTap = nullptr;
+      g_running = false;
+      return;
+    }
+
     sendStatus(0);
 
     g_runLoopSource =
@@ -235,6 +249,10 @@ static Napi::Value StartHook(const Napi::CallbackInfo &info) {
     g_tapRunLoop = CFRunLoopGetCurrent();
     CFRunLoopAddSource(g_tapRunLoop, g_runLoopSource, kCFRunLoopCommonModes);
     CGEventTapEnable(g_eventTap, true);
+
+    // A stop request may have arrived between tap creation and this point; a
+    // stop on a not-yet-running loop makes the following run return at once.
+    if (g_stopRequested) CFRunLoopStop(g_tapRunLoop);
 
     CFRunLoopRun();
 
@@ -251,19 +269,23 @@ static Napi::Value StartHook(const Napi::CallbackInfo &info) {
 }
 
 static Napi::Value StopHook(const Napi::CallbackInfo &info) {
-  if (!g_running) {
-    return info.Env().Undefined();
-  }
+  g_stopRequested = true;
 
   if (g_tapRunLoop) {
     CFRunLoopStop(g_tapRunLoop);
   }
 
+  // Always join: the tap thread may have exited early (permission denied), and
+  // destroying a joinable std::thread calls std::terminate.
   if (g_tapThread.joinable()) {
     g_tapThread.join();
   }
 
-  g_tsfn.Release();
+  if (g_tsfnCreated.exchange(false)) {
+    g_tsfn.Release();
+  }
+
+  g_running = false;
   return info.Env().Undefined();
 }
 

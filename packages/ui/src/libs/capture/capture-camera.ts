@@ -54,7 +54,10 @@ class CaptureCamera {
     // requestId — a port from a superseded start request must not be attached.
     const portReceived = new Promise<void>((resolve) => {
       this.onPortMessage = (e: MessageEvent): void => {
+        // Only accept the port forwarded by our own preload into this window.
+        if (e.source !== window) return
         if (!e.data || e.data.type !== 'capture-port') return
+        if (!e.ports || e.ports.length === 0) return
         if (e.data.meta?.requestId !== requestId) {
           // port from a superseded start request
           e.ports[0]?.close()

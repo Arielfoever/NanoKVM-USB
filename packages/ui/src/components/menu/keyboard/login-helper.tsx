@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Modal } from 'antd'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { EyeIcon, EyeOffIcon, KeyRoundIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { isKeyboardEnableAtom } from '@/jotai/keyboard'
 import { KeycodeMap, ModifierBits } from '@/libs/keyboard/keymap'
 import { getLayoutById } from '@/libs/keyboard/layouts'
 import { getPasteSpeed, getTargetKeyboardLayout } from '@/libs/storage'
@@ -86,50 +88,57 @@ export const LoginHelper = ({ externalOpen, onExternalClose }: LoginHelperProps 
   const [showPassword, setShowPassword] = useState(false)
   const [isSending, setIsSending] = useState(false)
 
-  const handleSendUsername = async () => {
-    if (!username || isSending) return
+  // 物理键盘捕获会把按键转发给被控机并 preventDefault，导致本机输入框无法输入。
+  // 登录助手打开时暂停物理键盘转发（与快捷键录制一致），关闭后恢复原状态。
+  const isKeyboardEnabled = useAtomValue(isKeyboardEnableAtom)
+  const setIsKeyboardEnable = useSetAtom(isKeyboardEnableAtom)
+  const wasKeyboardEnabled = useRef(true)
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    wasKeyboardEnabled.current = isKeyboardEnabled
+    setIsKeyboardEnable(false)
+
+    return () => {
+      setIsKeyboardEnable(wasKeyboardEnabled.current)
+    }
+    // 只在打开/关闭切换时处理捕获状态
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen])
+
+  async function sendSafely(action: () => Promise<void>): Promise<void> {
+    if (isSending) return
     setIsSending(true)
     try {
-      await typeText(username)
+      await action()
+    } catch (err) {
+      // 串口未连接/断开时写入会失败；不要产生 unhandled rejection
+      console.log(err)
     } finally {
       setIsSending(false)
     }
   }
 
-  const handleSendPassword = async () => {
-    if (!password || isSending) return
-    setIsSending(true)
-    try {
+  const handleSendUsername = () => {
+    if (!username) return
+    return sendSafely(() => typeText(username))
+  }
+
+  const handleSendPassword = () => {
+    if (!password) return
+    return sendSafely(async () => {
       await typeText(password)
-    } finally {
-      setIsSending(false)
-    }
+    })
   }
 
-  const handleSendTab = async () => {
-    if (isSending) return
-    setIsSending(true)
-    try {
-      await pressKey('Tab')
-    } finally {
-      setIsSending(false)
-    }
-  }
+  const handleSendTab = () => sendSafely(() => pressKey('Tab'))
 
-  const handleSendEnter = async () => {
-    if (isSending) return
-    setIsSending(true)
-    try {
-      await pressKey('Enter')
-    } finally {
-      setIsSending(false)
-    }
-  }
+  const handleSendEnter = () => sendSafely(() => pressKey('Enter'))
 
-  const handleSendAll = async () => {
-    if ((!username && !password) || isSending) return
-    setIsSending(true)
-    try {
+  const handleSendAll = () => {
+    if (!username && !password) return
+    return sendSafely(async () => {
       if (username) {
         await typeText(username)
         await pressKey('Tab')
@@ -138,10 +147,10 @@ export const LoginHelper = ({ externalOpen, onExternalClose }: LoginHelperProps 
       if (password) {
         await typeText(password)
         await pressKey('Enter')
+        // 发送后立即清理内存里的明文口令
+        setPassword('')
       }
-    } finally {
-      setIsSending(false)
-    }
+    })
   }
 
   const handleClose = () => {
