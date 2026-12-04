@@ -19,6 +19,11 @@ const en = {
       baudRate: 'Baud Rate'
     },
     menu: {
+      video: 'Video',
+      audio: 'Audio',
+      recorder: 'Recorder',
+      fullscreen: 'Fullscreen',
+      settings: 'Settings',
       serial: 'Serial',
       keyboard: 'Keyboard',
       mouse: 'Mouse',
@@ -115,6 +120,9 @@ const en = {
       },
       keyboardLayout: {
         title: 'Keyboard Layout'
+      },
+      tooltips: {
+        title: 'Show Tooltips'
       },
       pasteSpeed: {
         title: 'Paste Speed'
