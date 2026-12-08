@@ -16,8 +16,12 @@ pnpm start
 # For Windows
 pnpm build:win
 
-# For MacOS
+# For MacOS (also builds the universal uncompressed-capture helper
+# and, when Xcode CLI tools are available, the optional side-button addon)
 pnpm build:mac
+
+# Build the capture helper alone (arm64 + x86_64 universal binary)
+pnpm build:capture
 
 # For Linux
 pnpm build:linux
@@ -37,20 +41,16 @@ forwarding is silently disabled and everything else works normally.
 
 ### Building the addon
 
-Before running `pnpm build:mac`, build the addon against Electron's Node
-headers and drop the `.node` into `resources/`:
+`pnpm build:mac` / `pnpm build:mac-full` build it automatically (skipped with a
+warning when Xcode command line tools are missing). To build it alone:
 
 ```shell
-cd native/macos
-npm install --ignore-scripts
-npx node-gyp rebuild \
-  --target=$(node -e "console.log(require('../../node_modules/electron/package.json').version)") \
-  --arch=arm64 \
-  --dist-url=https://electronjs.org/headers
-cd ../..
-mkdir -p resources/native
-cp native/macos/build/Release/mouse_hook.node resources/native/
+pnpm build:mouse-hook
 ```
+
+The script installs `node-addon-api`, rebuilds `native/macos` against Electron's
+Node headers for the host architecture and copies the result to
+`resources/native/mouse_hook.node` (which is asar-unpacked when packaging).
 
 ### Customizing the rule set
 

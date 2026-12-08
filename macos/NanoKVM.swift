@@ -330,13 +330,18 @@ func findCaptureDevices() -> [AVCaptureDevice] {
 }
 
 func findAudioCaptureDevices() -> [AVCaptureDevice] {
-    // Same rule for audio: only external devices, no built-in microphone.
+    // Audio device types differ from video: USB audio devices are usually
+    // .microphone/.external, so limiting to .external only would empty the list
+    // and break audio + recording. Keep microphone/external types, then drop
+    // built-in devices by transport type so the Mac's own mic is never offered.
     let types: [AVCaptureDevice.DeviceType]
-    if #available(macOS 14.0, *) { types = [.external] }
-    else { types = [.externalUnknown] }
+    if #available(macOS 14.0, *) { types = [.microphone, .external] }
+    else { types = [.builtInMicrophone, .externalUnknown] }
     return AVCaptureDevice.DiscoverySession(
         deviceTypes: types, mediaType: .audio, position: .unspecified).devices
-        .filter { !$0.uniqueID.contains("CADefaultDeviceAggregate") }
+        .filter {
+            $0.transportType != .builtIn && !$0.uniqueID.contains("CADefaultDeviceAggregate")
+        }
 }
 
 func findMatchingAudioDevice(for videoDevice: AVCaptureDevice) -> AVCaptureDevice? {

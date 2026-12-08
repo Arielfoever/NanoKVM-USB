@@ -111,15 +111,16 @@ export class WebSerialTransport implements SerialTransport {
     })
   }
 
-  async request(filters?: SerialPortFilter[]): Promise<void> {
+  async request(filters?: SerialPortFilter[], allowAny = false): Promise<void> {
     const serial = getSerialApi()
     if (!serial) {
       throw new Error('Web Serial is not supported')
     }
 
-    const options = {
-      filters: filters && filters.length > 0 ? filters : [NANOKVM_SERIAL_FILTER]
-    }
+    // allowAny 用于用户明确选择"显示全部串口"时绕过 CH340 过滤
+    const options = allowAny
+      ? undefined
+      : { filters: filters && filters.length > 0 ? filters : [NANOKVM_SERIAL_FILTER] }
     this.requestedPort = await serial.requestPort(options)
   }
 
