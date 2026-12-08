@@ -22,7 +22,7 @@ export const KeyboardLayout = () => {
   }
 
   return (
-    <div className="flex items-center justify-between pt-3">
+    <div className="relative flex items-center justify-between pt-3">
       <div className="flex items-center space-x-1">
         <KeyboardIcon size={16} />
         <span>{t('settings.keyboardLayout.title', 'Keyboard Layout')}</span>
@@ -36,6 +36,15 @@ export const KeyboardLayout = () => {
         className="w-[180px]"
         popupMatchSelectWidth={false}
       />
+
+      {layout !== 'auto' && layout !== 'us' && (
+        <div className="absolute right-0 -bottom-4 text-xs text-amber-400">
+          {t(
+            'settings.keyboardLayout.experimental',
+            'Non-US layouts are experimental: some characters may be typed incorrectly on Windows targets.'
+          )}
+        </div>
+      )}
     </div>
   )
 }

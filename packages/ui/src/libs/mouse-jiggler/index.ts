@@ -64,8 +64,9 @@ class MouseJiggler {
       const totalDuration = 5_000 + Math.random() * 5_000 // 5-10 seconds
       const amp = this.BASE_AMPLITUDE + (Math.random() - 0.5) * 12
       const vertical = Math.random() > 0.5
-      // Range [FIGURE8_STEPS + 1, 2 * FIGURE8_STEPS - 1] = [25, 47]
-      const loopSteps = this.FIGURE8_STEPS + 1 + Math.random() * (this.FIGURE8_STEPS - 2)
+      // Range [FIGURE8_STEPS + 1, 2 * FIGURE8_STEPS - 1] = [25, 46]
+      const loopSteps =
+        this.FIGURE8_STEPS + 1 + Math.floor(Math.random() * (this.FIGURE8_STEPS - 2))
 
       // --- Helper: generate variable delays totaling exactly a budget ---
       const generateDelays = (steps: number, budget: number, minDelay: number): number[] => {
@@ -78,6 +79,11 @@ class MouseJiggler {
       const figure8Delays = generateDelays(loopSteps, totalDuration, 20)
 
       // --- Phase 1: draw figure-8 loop(s) ---
+      // 累计净位移：非整数圈时会残留偏移，长时间挂机会让远端光标漂走，
+      // 因此在最后用反向位移补偿回起点。
+      let netX = 0
+      let netY = 0
+
       for (let i = 0; i < loopSteps; i++) {
         const t = (this.figure8Step / this.FIGURE8_STEPS) * 2 * Math.PI
         const tNext = ((this.figure8Step + 1) / this.FIGURE8_STEPS) * 2 * Math.PI
@@ -97,9 +103,24 @@ class MouseJiggler {
 
         const report = this.mouseReport.buildReport(dx, dy, 0)
         await getDevice().sendMouseData([0x01, ...report])
+        netX += dx
+        netY += dy
 
         this.figure8Step = (this.figure8Step + 1) % this.FIGURE8_STEPS
         await new Promise((resolve) => setTimeout(resolve, figure8Delays[i]))
+      }
+
+      // --- Phase 2: 补偿净位移（分块，单次不超过 ±127） ---
+      let remainingX = -netX
+      let remainingY = -netY
+      while (remainingX !== 0 || remainingY !== 0) {
+        const stepX = Math.max(-127, Math.min(127, remainingX))
+        const stepY = Math.max(-127, Math.min(127, remainingY))
+        const report = this.mouseReport.buildReport(stepX, stepY, 0)
+        await getDevice().sendMouseData([0x01, ...report])
+        remainingX -= stepX
+        remainingY -= stepY
+        await new Promise((resolve) => setTimeout(resolve, 20))
       }
     } catch (err) {
       // 设备断开后串口写入会失败；抖动由定时器触发，避免 unhandled rejection

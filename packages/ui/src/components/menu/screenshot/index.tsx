@@ -3,40 +3,69 @@ import { Popover } from 'antd'
 import { CameraIcon, CropIcon, MonitorIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { camera } from '@/libs/media/camera'
+import type { VideoElementGeometry } from '@/libs/screenshot/geometry'
+import { clientPointToVideoSource } from '@/libs/screenshot/geometry'
+
+type VideoLikeElement = HTMLVideoElement | HTMLCanvasElement
+
+function getSourceSize(el: VideoLikeElement): { width: number; height: number } {
+  if (el instanceof HTMLVideoElement) {
+    return { width: el.videoWidth, height: el.videoHeight }
+  }
+  return { width: el.width, height: el.height }
+}
+
+function getGeometry(el: VideoLikeElement): VideoElementGeometry | null {
+  const source = getSourceSize(el)
+  if (!source.width || !source.height) return null
+
+  const rect = el.getBoundingClientRect()
+  const style = window.getComputedStyle(el)
+  let transform: VideoElementGeometry['transform'] = null
+
+  if (style.transform && style.transform !== 'none') {
+    const matrix = new DOMMatrixReadOnly(style.transform)
+    transform = { a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, e: matrix.e, f: matrix.f }
+  }
+
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    clientWidth: el.clientWidth,
+    clientHeight: el.clientHeight,
+    transform,
+    videoWidth: source.width,
+    videoHeight: source.height
+  }
+}
 
 export const Screenshot = () => {
   const { t } = useTranslation()
   const [, setIsSelecting] = useState(false)
 
   const captureFullScreen = async () => {
-    const stream = camera.getStream()
-    if (!stream) return
+    const source = document.getElementById('video') as VideoLikeElement | null
+    if (!source) return
 
-    const video = document.getElementById('video') as HTMLVideoElement
-    if (!video) return
+    const size = getSourceSize(source)
+    if (!size.width || !size.height) return
 
-    // Create canvas with video dimensions
     const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
+    canvas.width = size.width
+    canvas.height = size.height
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    ctx.drawImage(video, 0, 0)
+    ctx.drawImage(source, 0, 0)
 
-    // Download the image
     downloadImage(canvas)
   }
 
   const captureArea = () => {
     setIsSelecting(true)
-
-    const video = document.getElementById('video') as HTMLVideoElement
-    if (!video) return
-
-    const videoRect = video.getBoundingClientRect()
 
     // Create overlay for selection
     const overlay = document.createElement('div')
@@ -135,7 +164,7 @@ export const Screenshot = () => {
 
       // Only capture if selection is at least 10x10 pixels
       if (width > 10 && height > 10) {
-        captureSelectedArea(left, top, width, height, videoRect)
+        captureSelectedArea(left, top, width, height)
       }
     }
 
@@ -164,40 +193,48 @@ export const Screenshot = () => {
     screenLeft: number,
     screenTop: number,
     screenWidth: number,
-    screenHeight: number,
-    videoRect: DOMRect
+    screenHeight: number
   ) => {
-    const video = document.getElementById('video') as HTMLVideoElement
-    if (!video) return
+    const source = document.getElementById('video') as VideoLikeElement | null
+    if (!source) return
 
-    // Calculate the scale between video element and actual video dimensions
-    const scaleX = video.videoWidth / videoRect.width
-    const scaleY = video.videoHeight / videoRect.height
+    const geometry = getGeometry(source)
+    if (!geometry) return
 
-    // Convert screen coordinates to video coordinates
-    const videoLeft = Math.max(0, (screenLeft - videoRect.left) * scaleX)
-    const videoTop = Math.max(0, (screenTop - videoRect.top) * scaleY)
-    const videoWidth = Math.min(screenWidth * scaleX, video.videoWidth - videoLeft)
-    const videoHeight = Math.min(screenHeight * scaleY, video.videoHeight - videoTop)
+    // 两端点都夹到画面内：允许选区从黑边上开始/结束，但不会把黑边算进去
+    const p1 = clientPointToVideoSource(geometry, screenLeft, screenTop, true)
+    const p2 = clientPointToVideoSource(
+      geometry,
+      screenLeft + screenWidth,
+      screenTop + screenHeight,
+      true
+    )
+    if (!p1 || !p2) return
+
+    const sourceLeft = Math.round(Math.min(p1.x, p2.x))
+    const sourceTop = Math.round(Math.min(p1.y, p2.y))
+    const sourceWidth = Math.round(Math.abs(p2.x - p1.x))
+    const sourceHeight = Math.round(Math.abs(p2.y - p1.y))
+    if (sourceWidth < 2 || sourceHeight < 2) return
 
     // Create canvas for cropped area
     const canvas = document.createElement('canvas')
-    canvas.width = videoWidth
-    canvas.height = videoHeight
+    canvas.width = sourceWidth
+    canvas.height = sourceHeight
 
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
     ctx.drawImage(
-      video,
-      videoLeft,
-      videoTop,
-      videoWidth,
-      videoHeight,
+      source,
+      sourceLeft,
+      sourceTop,
+      sourceWidth,
+      sourceHeight,
       0,
       0,
-      videoWidth,
-      videoHeight
+      sourceWidth,
+      sourceHeight
     )
 
     downloadImage(canvas)
