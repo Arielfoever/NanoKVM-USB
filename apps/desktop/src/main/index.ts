@@ -108,12 +108,13 @@ app.whenReady().then(() => {
 
   events.registerApp()
   events.registerSerialPort()
-  events.registerCapture(mainWindow)
 
   // 开发模式保留默认菜单，方便 Cmd+R 重载、Alt+Cmd+I 打开开发者工具。
   if (process.platform === 'darwin' && !is.dev) installMacApplicationMenu()
 
   createWindow()
+  // 必须在 createWindow() 之后注册：registerCapture 需要真实的 mainWindow 做发送方校验
+  events.registerCapture(mainWindow)
   setupSideButtonForwarding(mainWindow)
 
   events.registerUpdater(mainWindow)

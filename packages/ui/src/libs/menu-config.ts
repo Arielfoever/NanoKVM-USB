@@ -53,8 +53,10 @@ export interface MenuConfig {
 // reopens the device modal / reconnects the port (preview-only mode).
 export const SERIAL_REQUIRED_ITEMS: MenuItemId[] = ['keyboard', 'mouse']
 
-// Items that cannot be hidden
-export const PROTECTED_ITEMS: MenuItemId[] = ['settings']
+// Items that cannot be hidden.
+// serialPort is protected because preview-only mode relies on its menu entry to
+// reopen the device modal and connect a serial port later.
+export const PROTECTED_ITEMS: MenuItemId[] = ['settings', 'serialPort']
 export const PROTECTED_SUB_ITEMS: SubMenuItemId[] = []
 
 // Default submenu configurations
@@ -390,12 +392,12 @@ export function validateMenuConfig(config: MenuConfig): MenuConfig {
     }
   }
 
-  // Ensure settings is always visible
-  if (hiddenItems.includes('settings')) {
-    const idx = hiddenItems.indexOf('settings')
-    hiddenItems.splice(idx, 1)
-    if (!visibleItems.includes('settings')) {
-      visibleItems.push('settings')
+  // Ensure protected items are always visible
+  for (const protectedItem of PROTECTED_ITEMS) {
+    const idx = hiddenItems.indexOf(protectedItem)
+    if (idx !== -1) hiddenItems.splice(idx, 1)
+    if (!visibleItems.includes(protectedItem)) {
+      visibleItems.push(protectedItem)
     }
   }
 

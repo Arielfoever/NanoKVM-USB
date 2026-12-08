@@ -1,5 +1,5 @@
 import { useState, type FC, type ReactNode } from 'react'
-import { Popover } from 'antd'
+import { message, Popover } from 'antd'
 import { useSetAtom } from 'jotai'
 import {
   ClipboardIcon,
@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 
 import { pasteStateAtom } from '@/components/paste-dialog'
 import { isKeyboardOpenAtom } from '@/jotai/keyboard'
+import { LayoutMissingError } from '@/libs/keyboard/typing'
 import type { SubMenuItemId } from '@/libs/menu-config'
 import { getSubMenuItemMeta } from '@/libs/menu-config'
 import * as storage from '@/libs/storage'
@@ -85,6 +86,7 @@ const BUTTON_CLASS =
 
 // Promoted paste: direct clipboard-to-keyboard action using the target layout
 const PromotedPaste: FC<{ label: string }> = ({ label }) => {
+  const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(false)
 
   async function paste(): Promise<void> {
@@ -95,7 +97,10 @@ const PromotedPaste: FC<{ label: string }> = ({ label }) => {
       if (!text) return
       await pasteText(text, storage.getTargetKeyboardLayout())
     } catch (e) {
-      console.log(e)
+      console.error(e)
+      if (e instanceof LayoutMissingError) {
+        message.error(t('keyboard.layoutMissing', { count: e.count }))
+      }
     } finally {
       setIsLoading(false)
     }

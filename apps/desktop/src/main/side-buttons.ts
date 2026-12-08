@@ -101,7 +101,7 @@ export function setupSideButtonForwarding(mainWindow: BrowserWindow): void {
         return
       }
 
-      if (event.kind !== 'button' || !mainWindow.isDestroyed() || !mainWindow.isFocused()) return
+      if (event.kind !== 'button' || mainWindow.isDestroyed() || !mainWindow.isFocused()) return
 
       // Side buttons are only declared on the absolute HID interface (0x02).
       // Use last known absolute position so we don't teleport the cursor.

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { message } from 'antd'
 import { useAtomValue } from 'jotai'
 import { ClipboardIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -6,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { pasteSpeedAtom, targetKeyboardLayoutAtom } from '@/jotai/keyboard'
 import { ModifierBits } from '@/libs/keyboard/keymap.ts'
 import { getLayoutById, initLayoutDetection, type LayoutMap } from '@/libs/keyboard/layouts.ts'
+import { assertLayoutCanType, LayoutMissingError } from '@/libs/keyboard/typing'
 import { getDevice } from '@/services'
 
 // Initialize layout detection early
@@ -19,6 +21,9 @@ export async function pasteText(
   speedMs?: number
 ): Promise<void> {
   const layout: LayoutMap = getLayoutById(layoutId)
+  // 先整体校验：缺字符时一个键都不发，避免发出错误内容（如被截断的口令）
+  assertLayoutCanType(text, layoutId)
+
   const keyDownDelay = speedMs && speedMs > 0 ? speedMs : 50
   const keyUpDelay = Math.ceil(keyDownDelay / 2)
 
@@ -26,15 +31,8 @@ export async function pasteText(
   await getDevice().sendKeyboardData([0, 0, 0, 0, 0, 0, 0, 0])
   await new Promise((r) => setTimeout(r, 50))
 
-  // 不要按字符逐个打印日志：剪贴板内容可能包含口令等敏感信息
-  let skipped = 0
-
   for (const char of text) {
     const mapping = layout[char]
-    if (!mapping) {
-      skipped++
-      continue
-    }
 
     let modifier = 0
     if (mapping.shift) {
@@ -70,10 +68,6 @@ export async function pasteText(
     }
     await new Promise((r) => setTimeout(r, keyUpDelay))
   }
-
-  if (skipped > 0) {
-    console.warn(`paste: skipped ${skipped} character(s) without a mapping`)
-  }
 }
 
 export const Paste = () => {
@@ -91,7 +85,12 @@ export const Paste = () => {
       if (!text) return
       await pasteText(text, targetLayout, pasteSpeed)
     } catch (e) {
-      console.log(e)
+      console.error(e)
+      if (e instanceof LayoutMissingError) {
+        message.error(t('keyboard.layoutMissing', { count: e.count }))
+      } else {
+        message.error(t('keyboard.pasteFailed', 'Paste failed'))
+      }
     } finally {
       setIsLoading(false)
     }

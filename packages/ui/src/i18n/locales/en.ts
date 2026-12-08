@@ -16,7 +16,10 @@ const en = {
       previewHint:
         'View the video without a serial connection. Keyboard and mouse will be unavailable.',
       autoReconnect: 'Auto Reconnect',
-      baudRate: 'Baud Rate'
+      baudRate: 'Baud Rate',
+      previewBanner: 'Preview mode: serial is not connected, keyboard and mouse are unavailable',
+      connectSerial: 'Connect serial',
+      showAllPorts: 'Show all serial ports'
     },
     menu: {
       video: 'Video',
@@ -81,7 +84,10 @@ const en = {
       characters: 'characters',
       stop: 'Stop',
       cancel: 'Cancel',
-      pressStopToCancel: 'Press Stop to cancel'
+      pressStopToCancel: 'Press Stop to cancel',
+      layoutMissing: 'Target keyboard layout cannot type {{count}} character(s); nothing was sent',
+      pasteFailed: 'Paste failed',
+      loginSendFailed: 'Send failed'
     },
     screenshot: {
       fullScreen: 'Full Screen',
@@ -127,13 +133,28 @@ const en = {
         title: 'Menu'
       },
       keyboardLayout: {
-        title: 'Keyboard Layout'
+        title: 'Keyboard Layout',
+        experimental:
+          'Non-US layouts are experimental: some characters may be typed incorrectly on Windows targets.'
       },
       tooltips: {
         title: 'Show Tooltips'
       },
       pasteSpeed: {
         title: 'Paste Speed'
+      },
+      customizeMenu: {
+        title: 'Customize Menu',
+        mainMenu: 'Main menu',
+        subMenus: 'Submenus',
+        hidden: 'Hidden items',
+        hide: 'Hide',
+        show: 'Show',
+        promote: 'Promote to main menu',
+        demote: 'Move back into submenu',
+        promoted: 'promoted',
+        save: 'Save',
+        reset: 'Reset'
       },
       update: {
         title: 'Check for Updates',

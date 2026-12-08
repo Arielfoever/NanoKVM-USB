@@ -83,6 +83,12 @@ export const Resolution = () => {
       return
     }
 
+    // 重开采集流后必须把新流挂回 <video>，否则画面停留在旧流（黑屏/卡住）
+    const video = document.getElementById('video') as HTMLVideoElement | null
+    if (video) {
+      video.srcObject = camera.getStream()
+    }
+
     setResolution({ width: w, height: h })
     storage.setVideoResolution(w, h)
     setIsOpen(false)

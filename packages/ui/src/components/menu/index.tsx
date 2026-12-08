@@ -90,6 +90,8 @@ export const Menu = () => {
       case 'audio':
         return <Audio />
       case 'serialPort':
+        // 浏览器不支持 Web Serial 时不显示误导性的"点击连接"入口（App 顶部已有提示）
+        if (serialState === 'notSupported') return null
         return (
           <SerialPort connected={serialState === 'connected'} onOpenDeviceModal={openDeviceModal} />
         )

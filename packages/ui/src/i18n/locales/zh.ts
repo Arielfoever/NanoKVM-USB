@@ -14,7 +14,10 @@ const zh = {
       preview: '仅预览画面',
       previewHint: '不连接串口，仅查看视频画面。预览时无法使用键盘和鼠标。',
       autoReconnect: '自动重连',
-      baudRate: '波特率'
+      baudRate: '波特率',
+      previewBanner: '预览模式：串口未连接，键盘和鼠标不可用',
+      connectSerial: '连接串口',
+      showAllPorts: '显示全部串口'
     },
     menu: {
       video: '视频',
@@ -114,13 +117,27 @@ const zh = {
         title: '菜单'
       },
       keyboardLayout: {
-        title: '目标键盘布局'
+        title: '目标键盘布局',
+        experimental: '非 US 布局为实验性功能：Windows 被控机上部分字符可能输入错误。'
       },
       tooltips: {
         title: '显示提示'
       },
       pasteSpeed: {
         title: '粘贴速度'
+      },
+      customizeMenu: {
+        title: '自定义菜单',
+        mainMenu: '主菜单',
+        subMenus: '子菜单',
+        hidden: '已隐藏项',
+        hide: '隐藏',
+        show: '显示',
+        promote: '提升到主菜单',
+        demote: '移回子菜单',
+        promoted: '已提升',
+        save: '保存',
+        reset: '恢复默认'
       },
       update: {
         title: '更新',
@@ -175,7 +192,10 @@ const zh = {
       characters: '个字符',
       stop: '停止',
       cancel: '取消',
-      pressStopToCancel: '按“停止”取消'
+      pressStopToCancel: '按“停止”取消',
+      layoutMissing: '目标键盘布局无法输入 {{count}} 个字符，已取消发送',
+      pasteFailed: '粘贴失败',
+      loginSendFailed: '发送失败'
     }
   }
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Modal, Progress } from 'antd'
+import { message, Modal, Progress } from 'antd'
 import { atom, useAtom, useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 
 import { pasteSpeedAtom } from '@/jotai/keyboard'
 import { ModifierBits } from '@/libs/keyboard/keymap'
 import { getLayoutById, LayoutMap } from '@/libs/keyboard/layouts'
+import { assertLayoutCanType, LayoutMissingError } from '@/libs/keyboard/typing'
 import { getDevice } from '@/services'
 
 export type PasteState = {
@@ -92,6 +93,11 @@ export const PasteDialog = () => {
     } catch (err) {
       // 串口断开等失败必须复位，否则 isPasting 永远为 true，模态框会永久卡死
       console.error('paste failed:', err)
+      if (err instanceof LayoutMissingError) {
+        message.error(t('keyboard.layoutMissing', { count: err.count }))
+      } else {
+        message.error(t('keyboard.pasteFailed', 'Paste failed'))
+      }
       try {
         await getDevice().sendKeyboardData([0, 0, 0, 0, 0, 0, 0, 0])
       } catch {
@@ -104,6 +110,9 @@ export const PasteDialog = () => {
   async function runPaste(): Promise<void> {
     const layout: LayoutMap = getLayoutById(state.layoutId)
     const text = state.text
+
+    // 先整体校验：缺字符时不发送任何按键，避免产生错误的粘贴结果
+    assertLayoutCanType(text, state.layoutId)
     const keyDownDelay = pasteSpeed
     const keyUpDelay = Math.ceil(pasteSpeed / 2)
 

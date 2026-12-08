@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, Modal } from 'antd'
+import { Button, Input, message, Modal } from 'antd'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { EyeIcon, EyeOffIcon, KeyRoundIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,18 +7,21 @@ import { useTranslation } from 'react-i18next'
 import { isKeyboardEnableAtom } from '@/jotai/keyboard'
 import { KeycodeMap, ModifierBits } from '@/libs/keyboard/keymap'
 import { getLayoutById } from '@/libs/keyboard/layouts'
+import { assertLayoutCanType, LayoutMissingError } from '@/libs/keyboard/typing'
 import { getPasteSpeed, getTargetKeyboardLayout } from '@/libs/storage'
 import { getDevice } from '@/services'
 
 async function typeText(text: string): Promise<void> {
   const layoutId = getTargetKeyboardLayout()
+  // 先校验：缺字符时一个键都不发，避免提交错误口令（可能触发锁号）
+  assertLayoutCanType(text, layoutId)
+
   const delay = getPasteSpeed()
   const layout = getLayoutById(layoutId)
   const keyUpDelay = Math.ceil(delay / 2)
 
   for (const char of text) {
     const mapping = layout[char]
-    if (!mapping) continue
 
     let modifier = 0
     if (mapping.shift) modifier |= ModifierBits.LeftShift
@@ -114,7 +117,12 @@ export const LoginHelper = ({ externalOpen, onExternalClose }: LoginHelperProps 
       await action()
     } catch (err) {
       // 串口未连接/断开时写入会失败；不要产生 unhandled rejection
-      console.log(err)
+      console.error(err)
+      if (err instanceof LayoutMissingError) {
+        message.error(t('keyboard.layoutMissing', { count: err.count }))
+      } else {
+        message.error(t('keyboard.loginHelper.sendFailed', 'Send failed'))
+      }
     } finally {
       setIsSending(false)
     }

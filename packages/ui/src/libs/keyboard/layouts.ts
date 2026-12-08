@@ -191,8 +191,6 @@ export function learnFromKeyEvent(event: KeyboardEvent): void {
     shift: shift || undefined,
     altGr: altGr || undefined
   }
-
-  console.log(`Learned: '${char}' -> HID ${hidCode.toString(16)} (shift=${shift}, altGr=${altGr})`)
 }
 
 // Get the current layout (auto-detected from browser)

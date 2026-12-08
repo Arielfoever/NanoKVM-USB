@@ -18,7 +18,10 @@ const zh_tw = {
       preview: '僅預覽畫面',
       previewHint: '不連接串口，僅檢視視訊畫面。預覽時無法使用鍵盤和滑鼠。',
       autoReconnect: '自動重連',
-      baudRate: '波特率'
+      baudRate: '波特率',
+      previewBanner: '預覽模式：序列埠未連線，鍵盤與滑鼠不可用',
+      connectSerial: '連線序列埠',
+      showAllPorts: '顯示全部序列埠'
     },
     menu: {
       serial: '序列埠',
@@ -48,7 +51,10 @@ const zh_tw = {
         ctrlAltDel: 'Ctrl + Alt + Delete',
         ctrlD: 'Ctrl + D',
         winTab: 'Win + Tab'
-      }
+      },
+      layoutMissing: '目標鍵盤佈局無法輸入 {{count}} 個字元，已取消傳送',
+      pasteFailed: '貼上失敗',
+      loginSendFailed: '傳送失敗'
     },
     mouse: {
       cursor: {
