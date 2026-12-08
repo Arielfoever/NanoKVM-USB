@@ -49,8 +49,14 @@ pnpm build:mouse-hook
 ```
 
 The script installs `node-addon-api`, rebuilds `native/macos` against Electron's
-Node headers for the host architecture and copies the result to
-`resources/native/mouse_hook.node` (which is asar-unpacked when packaging).
+Node headers and copies the result to `resources/native/mouse_hook.node` (which
+is asar-unpacked when packaging). Set `TARGET_ARCH=x64|arm64|universal` to pick
+the arch (default: host); the `build:mac-*` scripts set it automatically and
+`build:mac-full` builds a universal addon.
+
+The addon is optional: if the build tools or network are unavailable, the
+script warns and the mac package is built without side-button forwarding.
+Set `REQUIRE_MOUSE_HOOK=1` to make a failed addon build fail the package.
 
 ### Customizing the rule set
 
