@@ -318,50 +318,65 @@ func findSerialPorts() -> [String] {
     return ports
 }
 
+/// Device types that represent external video/audio devices.
+func externalDeviceTypes() -> [AVCaptureDevice.DeviceType] {
+    var types: [AVCaptureDevice.DeviceType] = [.externalUnknown]
+    if #available(macOS 14.0, *) {
+        // macOS 14 renamed external devices from .externalUnknown to .external;
+        // keep both so UVC hardware is found regardless of how it is classified.
+        types.append(.external)
+    }
+    return types
+}
+
 func findCaptureDevices() -> [AVCaptureDevice] {
     // Only external USB capture devices. Never enumerate the Mac's built-in
     // camera: offering it would let a user accidentally send their local
     // webcam to the controlled machine.
-    let types: [AVCaptureDevice.DeviceType]
-    if #available(macOS 14.0, *) { types = [.external] }
-    else { types = [.externalUnknown] }
     return AVCaptureDevice.DiscoverySession(
-        deviceTypes: types, mediaType: .video, position: .unspecified).devices
+        deviceTypes: externalDeviceTypes(), mediaType: .video, position: .unspecified).devices
 }
 
 func findAudioCaptureDevices() -> [AVCaptureDevice] {
     // Audio device types differ from video: USB audio devices are usually
     // .microphone/.external, so limiting to .external only would empty the list
     // and break audio + recording. Keep microphone/external types, then drop
-    // built-in devices by transport type so the Mac's own mic is never offered.
+    // Apple-built (built-in) audio devices by manufacturer so the Mac's own mic
+    // is never offered. (AVCaptureDevice.transportType is not used here: on
+    // recent SDKs it is imported as Int32 and has no .builtIn member.)
     let types: [AVCaptureDevice.DeviceType]
-    if #available(macOS 14.0, *) { types = [.microphone, .external] }
-    else { types = [.builtInMicrophone, .externalUnknown] }
+    if #available(macOS 14.0, *) {
+        types = [AVCaptureDevice.DeviceType.microphone] + externalDeviceTypes()
+    } else {
+        types = [AVCaptureDevice.DeviceType.builtInMicrophone] + externalDeviceTypes()
+    }
     return AVCaptureDevice.DiscoverySession(
         deviceTypes: types, mediaType: .audio, position: .unspecified).devices
-        .filter {
-            $0.transportType != .builtIn && !$0.uniqueID.contains("CADefaultDeviceAggregate")
+        .filter { device in
+            if device.uniqueID.contains("CADefaultDeviceAggregate") { return false }
+            // Built-in microphones report Apple as manufacturer.
+            return !device.manufacturer.lowercased().contains("apple")
         }
 }
 
 func findMatchingAudioDevice(for videoDevice: AVCaptureDevice) -> AVCaptureDevice? {
     let audioDevices = findAudioCaptureDevices()
     guard !audioDevices.isEmpty else { return nil }
-    let vTransport = videoDevice.transportType
-    let sameTransport = audioDevices.filter { $0.transportType == vTransport }
-    if sameTransport.count == 1 { return sameTransport[0] }
-    if sameTransport.count > 1 {
-        let vName = videoDevice.localizedName.lowercased()
-        let vMfr = videoDevice.manufacturer.lowercased()
-        for dev in sameTransport {
-            let aName = dev.localizedName.lowercased()
-            let aMfr = dev.manufacturer.lowercased()
-            if !vMfr.isEmpty && !aMfr.isEmpty && vMfr == aMfr { return dev }
-            if vName.split(separator: " ").first == aName.split(separator: " ").first { return dev }
-        }
-        return sameTransport[0]
+
+    // Prefer same-vendor match, then a similar name, then the only candidate.
+    let vManufacturer = videoDevice.manufacturer.lowercased()
+    if !vManufacturer.isEmpty {
+        let sameVendor = audioDevices.filter { $0.manufacturer.lowercased() == vManufacturer }
+        if sameVendor.count == 1 { return sameVendor[0] }
     }
-    return nil
+
+    let vNameFirst = videoDevice.localizedName.lowercased().split(separator: " ").first.map(String.init) ?? ""
+    if !vNameFirst.isEmpty {
+        let named = audioDevices.filter { $0.localizedName.lowercased().contains(vNameFirst) }
+        if named.count == 1 { return named[0] }
+    }
+
+    return audioDevices.count == 1 ? audioDevices[0] : nil
 }
 
 func audioDeviceID(for device: AVCaptureDevice) -> AudioDeviceID? {

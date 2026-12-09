@@ -35,28 +35,39 @@ func cameraAuthorizationStatus() -> String {
   }
 }
 
-/// All video devices the system reports (used for diagnostics only).
-func allVideoDevices() -> [AVCaptureDevice] {
-  var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .externalUnknown]
-  if #available(macOS 14.0, *) {
-    // macOS 14 renamed external cameras from .externalUnknown to .external;
-    // enumerate both so a capture card is found regardless of how the UVC
-    // stack classifies it. Built-in devices are filtered out below.
-    types.append(.external)
-  }
-  return AVCaptureDevice.DiscoverySession(
+func discovery(_ types: [AVCaptureDevice.DeviceType]) -> [AVCaptureDevice] {
+  AVCaptureDevice.DiscoverySession(
     deviceTypes: types,
     mediaType: .video,
     position: .unspecified
   ).devices
 }
 
+/// Device types that represent external capture devices.
+func externalDeviceTypes() -> [AVCaptureDevice.DeviceType] {
+  var types: [AVCaptureDevice.DeviceType] = [.externalUnknown]
+  if #available(macOS 14.0, *) {
+    // macOS 14 renamed external cameras from .externalUnknown to .external;
+    // enumerate both so a capture card is found regardless of how the UVC
+    // stack classifies it.
+    types.append(.external)
+  }
+  return types
+}
+
+/// All video devices the system reports (used for diagnostics only).
+func allVideoDevices() -> [AVCaptureDevice] {
+  var devices = discovery([.builtInWideAngleCamera])
+  let builtInIds = Set(devices.map { $0.uniqueID })
+  devices += discovery(externalDeviceTypes()).filter { !builtInIds.contains($0.uniqueID) }
+  return devices
+}
+
 /// External capture devices only: the KVM path must never fall back to the
 /// Mac's built-in camera (or a Continuity/Desk View camera).
 func discoverDevices() -> [AVCaptureDevice] {
   let excludedNames = ["facetime", "desk view", "iphone", "ipad", "capture screen"]
-  return allVideoDevices().filter { device in
-    if device.transportType == .builtIn { return false }
+  return discovery(externalDeviceTypes()).filter { device in
     let name = device.localizedName.lowercased()
     return !excludedNames.contains { name.contains($0) }
   }
@@ -68,8 +79,15 @@ func listCommand() {
   // the app can show an actionable error (permission vs. no device) instead of
   // a bare "no capture device found".
   if external.isEmpty {
+    // Mark devices that came from the external-type query (some may have been
+    // filtered out by name, e.g. Continuity cameras).
+    let externalIds = Set(discovery(externalDeviceTypes()).map { $0.uniqueID })
     let all = allVideoDevices().map { device -> [String: Any] in
-      ["name": device.localizedName, "transport": device.transportType.rawValue]
+      [
+        "name": device.localizedName,
+        "uniqueID": device.uniqueID,
+        "external": externalIds.contains(device.uniqueID)
+      ]
     }
     let diag: [String: Any] = [
       "cameraAuth": cameraAuthorizationStatus(),
