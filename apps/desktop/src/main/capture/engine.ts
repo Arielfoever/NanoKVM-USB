@@ -67,7 +67,9 @@ export async function resolveCapture(opts: CaptureOptions): Promise<ResolvedCapt
   const byName = opts.deviceName ? devices.find((d) => d.name === opts.deviceName) : undefined
   const byIndex = opts.deviceIndex !== undefined ? devices[opts.deviceIndex] : undefined
   const device = byName || byIndex || autoPick(devices)
-  if (!device) throw new Error('no capture device found')
+  if (!device) {
+    throw new Error('no capture device found (the capture backend reported no video devices)')
+  }
 
   const modes = await backend.listModes(device.id)
 

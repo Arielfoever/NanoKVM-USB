@@ -25,10 +25,22 @@ function ffmpegPath(): string {
   return candidates.find((p) => existsSync(p)) || 'ffmpeg'
 }
 
-function execStderr(command: string, args: string[]): Promise<string> {
+type ExecResult = { stdout: string; stderr: string; error?: Error }
+
+function execStderrResult(command: string, args: string[]): Promise<ExecResult> {
   return new Promise((resolve) => {
-    execFile(command, args, (_err, _stdout, stderr) => resolve(stderr || ''))
+    execFile(command, args, { timeout: 15000 }, (error, stdout, stderr) => {
+      resolve({ stdout: stdout || '', stderr: stderr || '', error: error ?? undefined })
+    })
   })
+}
+
+function execStderr(command: string, args: string[]): Promise<string> {
+  return execStderrResult(command, args).then((result) => result.stderr)
+}
+
+function tail(text: string, lines = 4): string {
+  return text.trim().split('\n').slice(-lines).join(' | ')
 }
 
 const LOW_LATENCY_ARGS = [
@@ -59,13 +71,47 @@ function helperPath(): string {
 type HelperFormat = { pixfmt: string; width: number; height: number; fps: number[] }
 type HelperDevice = { name: string; formats: HelperFormat[] }
 
-function helperList(): Promise<HelperDevice[]> {
-  return new Promise((resolve) => {
-    execFile(helperPath(), ['list'], (_err, stdout) => {
+type HelperList = { devices: HelperDevice[]; diagnostics: string }
+
+/**
+ * List devices through the native helper. Helper failures are surfaced instead
+ * of being silently turned into "no capture device found": the helper writes a
+ * DIAG line to stderr (camera permission / raw device list) when no external
+ * device is found, and that is the fastest way to tell permission from cabling.
+ */
+function helperList(): Promise<HelperList> {
+  return new Promise((resolve, reject) => {
+    let command: string
+    try {
+      command = helperPath()
+    } catch (err) {
+      reject(err)
+      return
+    }
+
+    execFile(command, ['list'], { timeout: 15000 }, (err, stdout, stderr) => {
+      const diagnostics = (stderr || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith('DIAG ') || line.startsWith('ERROR '))
+        .join(' | ')
+
+      if (err) {
+        reject(
+          new Error(`nanokvm-capture helper failed (${command}): ${diagnostics || err.message}`)
+        )
+        return
+      }
+
       try {
-        resolve(JSON.parse(stdout).devices as HelperDevice[])
+        const parsed = JSON.parse(stdout) as { devices?: HelperDevice[] }
+        resolve({ devices: parsed.devices ?? [], diagnostics })
       } catch {
-        resolve([])
+        reject(
+          new Error(
+            `nanokvm-capture helper returned invalid JSON (${command}): ${(stdout || '').slice(0, 200)}`
+          )
+        )
       }
     })
   })
@@ -73,11 +119,20 @@ function helperList(): Promise<HelperDevice[]> {
 
 const darwin: Backend = {
   async listDevices() {
-    return (await helperList()).map((d) => ({ id: d.name, name: d.name }))
+    const { devices, diagnostics } = await helperList()
+    if (devices.length === 0) {
+      const hint = diagnostics.includes('"cameraAuth":"denied"')
+        ? 'Camera permission is denied: allow NanoKVM-USB in System Settings > Privacy & Security > Camera'
+        : 'no external USB/HDMI capture device was reported (is the capture card plugged in?)'
+      throw new Error(
+        `no capture device found on macOS: ${hint}${diagnostics ? ` [${diagnostics}]` : ''}`
+      )
+    }
+    return devices.map((d) => ({ id: d.name, name: d.name }))
   },
 
   async listModes(id: string) {
-    const device = (await helperList()).find((d) => d.name === id)
+    const device = (await helperList()).devices.find((d) => d.name === id)
     const modes = new Map<string, Mode>()
     for (const f of device?.formats ?? []) {
       if (f.pixfmt !== 'yuvs') continue
@@ -112,7 +167,8 @@ const darwin: Backend = {
 
 const dshow: Backend = {
   async listDevices() {
-    const stderr = await execStderr(ffmpegPath(), [
+    const command = ffmpegPath()
+    const result = await execStderrResult(command, [
       '-hide_banner',
       '-list_devices',
       'true',
@@ -121,9 +177,19 @@ const dshow: Backend = {
       '-i',
       'dummy'
     ])
+    if (result.error) {
+      throw new Error(
+        `cannot run ffmpeg (${command}): ${result.error.message}. Install ffmpeg or set FFMPEG_PATH.`
+      )
+    }
     const devices: { id: string; name: string }[] = []
-    for (const m of stderr.matchAll(/"(.+?)"\s+\(video\)/g)) {
+    for (const m of result.stderr.matchAll(/"(.+?)"\s+\(video\)/g)) {
       devices.push({ id: m[1], name: m[1] })
+    }
+    if (devices.length === 0) {
+      throw new Error(
+        `no DirectShow video device found (ffmpeg: ${command}). Connect the capture card. ${tail(result.stderr)}`
+      )
     }
     return devices
   },
@@ -186,6 +252,11 @@ const v4l2: Backend = {
       /* no /dev access */
     }
     nodes.sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)))
+    if (nodes.length === 0) {
+      throw new Error(
+        'no /dev/video* device found (V4L2). Connect the USB capture card and check `ls /dev/video*`.'
+      )
+    }
     return nodes.map((node) => {
       let name = node
       try {

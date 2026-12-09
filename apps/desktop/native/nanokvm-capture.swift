@@ -25,14 +25,24 @@ func fourCC(_ code: FourCharCode) -> String {
   return s
 }
 
-func discoverDevices() -> [AVCaptureDevice] {
-  // External capture devices only: the KVM path must never fall back to the
-  // Mac's built-in camera.
-  let types: [AVCaptureDevice.DeviceType]
+func cameraAuthorizationStatus() -> String {
+  switch AVCaptureDevice.authorizationStatus(for: .video) {
+  case .authorized: return "authorized"
+  case .denied: return "denied"
+  case .restricted: return "restricted"
+  case .notDetermined: return "notDetermined"
+  @unknown default: return "unknown"
+  }
+}
+
+/// All video devices the system reports (used for diagnostics only).
+func allVideoDevices() -> [AVCaptureDevice] {
+  var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .externalUnknown]
   if #available(macOS 14.0, *) {
-    types = [.external]
-  } else {
-    types = [.externalUnknown]
+    // macOS 14 renamed external cameras from .externalUnknown to .external;
+    // enumerate both so a capture card is found regardless of how the UVC
+    // stack classifies it. Built-in devices are filtered out below.
+    types.append(.external)
   }
   return AVCaptureDevice.DiscoverySession(
     deviceTypes: types,
@@ -41,9 +51,39 @@ func discoverDevices() -> [AVCaptureDevice] {
   ).devices
 }
 
+/// External capture devices only: the KVM path must never fall back to the
+/// Mac's built-in camera (or a Continuity/Desk View camera).
+func discoverDevices() -> [AVCaptureDevice] {
+  let excludedNames = ["facetime", "desk view", "iphone", "ipad", "capture screen"]
+  return allVideoDevices().filter { device in
+    if device.transportType == .builtIn { return false }
+    let name = device.localizedName.lowercased()
+    return !excludedNames.contains { name.contains($0) }
+  }
+}
+
 func listCommand() {
+  let external = discoverDevices()
+  // If nothing usable is found, emit a machine-readable diagnostic on stderr so
+  // the app can show an actionable error (permission vs. no device) instead of
+  // a bare "no capture device found".
+  if external.isEmpty {
+    let all = allVideoDevices().map { device -> [String: Any] in
+      ["name": device.localizedName, "transport": device.transportType.rawValue]
+    }
+    let diag: [String: Any] = [
+      "cameraAuth": cameraAuthorizationStatus(),
+      "allVideoDevices": all
+    ]
+    if let data = try? JSONSerialization.data(withJSONObject: diag) {
+      FileHandle.standardError.write("DIAG ".data(using: .utf8)!)
+      FileHandle.standardError.write(data)
+      FileHandle.standardError.write("\n".data(using: .utf8)!)
+    }
+  }
+
   var devices: [[String: Any]] = []
-  for d in discoverDevices() {
+  for d in external {
     var formats: [[String: Any]] = []
     for f in d.formats {
       let dim = CMVideoFormatDescriptionGetDimensions(f.formatDescription)

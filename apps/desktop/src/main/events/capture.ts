@@ -1,4 +1,11 @@
-import { app, ipcMain, IpcMainInvokeEvent, MessageChannelMain, type BrowserWindow } from 'electron'
+import {
+  app,
+  ipcMain,
+  IpcMainInvokeEvent,
+  MessageChannelMain,
+  systemPreferences,
+  type BrowserWindow
+} from 'electron'
 
 import { IpcEvents } from '../../common/ipc-events'
 import {
@@ -24,6 +31,26 @@ export function registerCapture(window: BrowserWindow): void {
   app.on('will-quit', () => session.stop())
 }
 
+/**
+ * macOS 上采集走原生 helper，但相机权限属于宿主 App。开始采集前主动请求/检查，
+ * 否则 helper 只能拿到空设备列表或打开失败，用户只会看到笼统的 "no capture device"。
+ */
+async function ensureCameraAccess(): Promise<void> {
+  if (process.platform !== 'darwin') return
+
+  const status = systemPreferences.getMediaAccessStatus('camera')
+  if (status === 'granted') return
+
+  if (status === 'not-determined') {
+    const granted = await systemPreferences.askForMediaAccess('camera')
+    if (granted) return
+  }
+
+  throw new Error(
+    `camera permission is "${status}"; allow NanoKVM-USB in System Settings > Privacy & Security > Camera and retry`
+  )
+}
+
 /** 采集 IPC 只接受主窗口渲染进程的调用。 */
 function assertTrustedSender(e: IpcMainInvokeEvent): void {
   if (!mainWindow || e.sender !== mainWindow.webContents) {
@@ -38,6 +65,7 @@ async function getCaptureDevices(e: IpcMainInvokeEvent): Promise<CaptureDevice[]
 
 async function startCapture(e: IpcMainInvokeEvent, opts: CaptureOptions): Promise<boolean> {
   assertTrustedSender(e)
+  await ensureCameraAccess()
   session.stop()
 
   // Resolve to a device (by name) + an advertised mode; the helper reports the
