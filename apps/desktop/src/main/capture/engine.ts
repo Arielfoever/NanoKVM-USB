@@ -121,7 +121,7 @@ export class CaptureSession {
 
       const startupTimeout = setTimeout(() => {
         if (!started) {
-          this.stop()
+          void this.stop()
           reject(new Error('capture start timed out'))
         }
       }, 10000)
@@ -153,7 +153,7 @@ export class CaptureSession {
           try {
             port.postMessage({ seq: seq++, emitAbs: nowAbs(), width, height, buf: ab })
           } catch {
-            this.stop()
+            void this.stop()
           }
         }
 
@@ -195,7 +195,7 @@ export class CaptureSession {
               const { width, height } = JSON.parse(meta[1])
               begin(width, height)
             } catch (e) {
-              this.stop()
+              void this.stop()
               clearTimeout(startupTimeout)
               reject(e)
             }
@@ -239,14 +239,47 @@ export class CaptureSession {
     })
   }
 
-  stop(): void {
+  /**
+   * Stop the capture process and resolve when it has actually exited (or after
+   * a hard-kill timeout). Callers that are about to reopen the same UVC device
+   * through getUserMedia must await this: the helper keeps the device busy until
+   * it exits, and opening too early fails with NotReadableError.
+   */
+  stop(): Promise<void> {
     this.stopping = true
-    if (this.proc) {
-      const proc = this.proc
+    const proc = this.proc
+    if (!proc) {
       this.proc = null
+      return Promise.resolve()
+    }
+    this.proc = null
+
+    return new Promise<void>((resolve) => {
+      let settled = false
+      const finish = (): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(killTimer)
+        clearTimeout(giveUpTimer)
+        resolve()
+      }
+
+      proc.once('exit', finish)
+      proc.once('error', finish)
+
       // Graceful first: SIGINT lets the process tear down the capture session
       // cleanly (hard kills can wedge the device / camera daemon). On Windows
       // there are no signals — ffmpeg quits on 'q' via stdin.
+      const killTimer = setTimeout(() => {
+        try {
+          proc.kill('SIGKILL')
+        } catch {
+          /* already gone */
+        }
+      }, 1500)
+      // Never block the caller forever if SIGKILL also fails to reap the process.
+      const giveUpTimer = setTimeout(finish, 3000)
+
       try {
         if (process.platform === 'win32') {
           proc.stdin.write('q')
@@ -256,14 +289,7 @@ export class CaptureSession {
       } catch {
         /* already gone */
       }
-      setTimeout(() => {
-        try {
-          proc.kill('SIGKILL')
-        } catch {
-          /* already gone */
-        }
-      }, 1500)
-    }
+    })
   }
 
   get running(): boolean {

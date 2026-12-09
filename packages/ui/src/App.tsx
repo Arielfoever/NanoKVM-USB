@@ -128,7 +128,7 @@ export const App = () => {
     return () => {
       unsubscribe()
       camera.close()
-      captureCamera.close()
+      void captureCamera.close()
       getPlatform()
         .transport.close()
         .catch(() => {})
@@ -166,14 +166,35 @@ export const App = () => {
         })
         .then(() => setVideoState('connected'))
         .catch((err) => failCapture(err instanceof Error ? err.message : String(err)))
-      return (): void => captureCamera.close()
+      return (): void => {
+        void captureCamera.close()
+      }
     }
 
-    captureCamera.close()
-    // Ticked -> unticked: restore the regular getUserMedia camera (the swapped-in
-    // <video> element has no stream otherwise).
-    if (wasCapture) reopenCamera()
-    return
+    // Capture -> normal: the helper keeps the UVC device busy until stop()
+    // finishes, so release it first and only then reopen the camera the user
+    // had already chosen. Do not bounce back to the device picker just because
+    // the handover needed a moment.
+    let cancelled = false
+    void (async () => {
+      await captureCamera.close()
+      if (cancelled || !wasCapture) return
+
+      if (await reopenCamera(() => cancelled)) return
+      if (cancelled) return
+
+      // The previously selected device is gone: fall back to any available
+      // camera once before surfacing the device modal.
+      if (await openFirstAvailableCamera(() => cancelled)) return
+      if (cancelled) return
+
+      message.error(t('camera.failed'))
+      setVideoState('disconnected')
+    })()
+
+    return (): void => {
+      cancelled = true
+    }
   }, [captureMode, state, resolution, captureDevice, captureNonce])
 
   // Uncompressed frames are structured-clone copied across processes; past
@@ -194,18 +215,61 @@ export const App = () => {
     storage.setCaptureMode(false)
   }
 
-  async function reopenCamera(): Promise<void> {
+  function delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms))
+  }
+
+  /** Reopen the camera that was in use before capture mode was enabled. */
+  async function reopenCamera(shouldAbort: () => boolean): Promise<boolean> {
     const videoId = storage.getVideoDevice()
-    if (!videoId) return
+    if (!videoId) return false
+
+    // The capture helper can take a few hundred ms to release the device; retry
+    // briefly instead of immediately declaring the video disconnected.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (shouldAbort()) return false
+      try {
+        await camera.open(videoId, resolution.width, resolution.height, camera.audioId || undefined)
+        const video = document.getElementById('video') as HTMLVideoElement | null
+        if (shouldAbort()) {
+          camera.close()
+          return false
+        }
+        if (!video) return false
+        video.srcObject = camera.getStream()
+        setVideoState('connected')
+        return true
+      } catch (err) {
+        console.warn(`camera reopen failed (attempt ${attempt + 1}/3):`, err)
+        await delay(250 * (attempt + 1))
+      }
+    }
+    return false
+  }
+
+  /** Last-resort fallback when the previously used camera no longer exists. */
+  async function openFirstAvailableCamera(shouldAbort: () => boolean): Promise<boolean> {
     try {
-      await camera.open(videoId, resolution.width, resolution.height, camera.audioId || undefined)
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      const cameraDevice = devices.find((device) => device.kind === 'videoinput' && device.deviceId)
+      if (!cameraDevice || shouldAbort()) return false
+
+      await camera.open(cameraDevice.deviceId, resolution.width, resolution.height)
+      if (shouldAbort()) {
+        camera.close()
+        return false
+      }
+
       const video = document.getElementById('video') as HTMLVideoElement | null
-      if (!video) return
+      if (!video) return false
       video.srcObject = camera.getStream()
+      setVideoDeviceId(cameraDevice.deviceId)
+      storage.setVideoDevice(cameraDevice.deviceId)
       setVideoState('connected')
+      return true
     } catch (err) {
-      console.error('camera reopen failed:', err)
-      setVideoState('disconnected')
+      console.warn('fallback camera open failed:', err)
+      return false
     }
   }
 

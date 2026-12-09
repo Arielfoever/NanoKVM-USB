@@ -28,7 +28,9 @@ export function registerCapture(window: BrowserWindow): void {
   ipcMain.handle(IpcEvents.STOP_CAPTURE, stopCapture)
 
   // Never leave a capture child process behind on quit.
-  app.on('will-quit', () => session.stop())
+  app.on('will-quit', () => {
+    void session.stop()
+  })
 }
 
 /**
@@ -66,7 +68,8 @@ async function getCaptureDevices(e: IpcMainInvokeEvent): Promise<CaptureDevice[]
 async function startCapture(e: IpcMainInvokeEvent, opts: CaptureOptions): Promise<boolean> {
   assertTrustedSender(e)
   await ensureCameraAccess()
-  session.stop()
+  // Release any previous capture before opening the same UVC device again.
+  await session.stop()
 
   // Resolve to a device (by name) + an advertised mode; the helper reports the
   // ACTUAL delivered dimensions once the stream starts (the UVC stack may serve
@@ -92,6 +95,6 @@ async function startCapture(e: IpcMainInvokeEvent, opts: CaptureOptions): Promis
 
 async function stopCapture(e: IpcMainInvokeEvent): Promise<boolean> {
   assertTrustedSender(e)
-  session.stop()
+  await session.stop()
   return true
 }

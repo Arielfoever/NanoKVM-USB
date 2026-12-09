@@ -40,7 +40,7 @@ class CaptureCamera {
   private sharpness = 0.5
 
   async open(opts: OpenOptions): Promise<void> {
-    this.close()
+    await this.close()
     this.canvas = opts.canvas
     this.onError = opts.onError
     if (opts.sharpness !== undefined) this.sharpness = opts.sharpness
@@ -80,7 +80,7 @@ class CaptureCamera {
         requestId
       })
     } catch (err) {
-      this.close()
+      await this.close()
       throw err
     }
     await portReceived
@@ -123,12 +123,19 @@ class CaptureCamera {
     this.rafId = requestAnimationFrame(loop)
   }
 
-  close(): void {
+  async close(): Promise<void> {
     if (this.offError) {
       this.offError()
       this.offError = null
     }
-    getPlatform().capture?.stop()
+
+    // Wait for the main process to stop the capture child process: it keeps the
+    // UVC device busy until then, and reopening getUserMedia too early fails.
+    try {
+      await getPlatform().capture?.stop()
+    } catch (err) {
+      console.error('capture stop failed:', err)
+    }
     if (this.rafId) {
       cancelAnimationFrame(this.rafId)
       this.rafId = 0
