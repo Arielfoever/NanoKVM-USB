@@ -17,7 +17,8 @@ const zh = {
       baudRate: '波特率',
       previewBanner: '预览模式：串口未连接，键盘和鼠标不可用',
       connectSerial: '连接串口',
-      showAllPorts: '显示全部串口'
+      showAllPorts: '显示全部串口',
+      disconnectSerial: '断开串口'
     },
     menu: {
       video: '视频',

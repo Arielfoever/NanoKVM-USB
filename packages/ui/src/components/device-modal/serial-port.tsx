@@ -23,9 +23,10 @@ const BAUD_RATE_OPTIONS = [
 
 type SerialPortProps = {
   setErrMsg: (msg: string) => void
+  onUserDisconnect: () => void
 }
 
-export const SerialPort = ({ setErrMsg }: SerialPortProps) => {
+export const SerialPort = ({ setErrMsg, onUserDisconnect }: SerialPortProps) => {
   const { t } = useTranslation()
 
   const transport = getPlatform().transport
@@ -172,6 +173,30 @@ export const SerialPort = ({ setErrMsg }: SerialPortProps) => {
     }
   }
 
+  /**
+   * 主动取消当前串口选择。
+   *
+   * 关闭端口后清空选中值和持久化记录，并通知设备面板回退到预览模式。
+   * 关闭失败时也继续复位界面，避免端口已经不可用却卡在“已连接”状态。
+   */
+  async function disconnectPort(): Promise<void> {
+    if (serialState === 'connecting') return
+
+    setSerialState('connecting')
+    setErrMsg('')
+
+    try {
+      await transport.close()
+    } catch (err) {
+      console.log('failed to close serial port:', err)
+    }
+
+    setSerialPort('')
+    storage.clearSerialPort()
+    setSerialState('disconnected')
+    onUserDisconnect()
+  }
+
   if (serialState === 'notSupported') {
     return null
   }
@@ -187,24 +212,28 @@ export const SerialPort = ({ setErrMsg }: SerialPortProps) => {
   )
 
   if (!supportsEnumeration) {
+    const isConnected = serialState === 'connected'
+
     return (
       <div className="flex w-[280px] flex-col items-center space-y-1">
         <div className="flex w-full items-center justify-center space-x-2">
           <Button
-            type={serialState === 'connected' ? 'primary' : 'default'}
+            danger={isConnected}
             className="flex-1"
             loading={serialState === 'connecting' || isReconnecting}
-            onClick={() => selectSerialPort()}
+            onClick={isConnected ? disconnectPort : () => selectSerialPort()}
           >
-            {t('modal.selectSerial')}
+            {isConnected ? t('modal.disconnectSerial') : t('modal.selectSerial')}
           </Button>
           {baudRateSelect}
         </div>
 
         {/* CH340 过滤之外的硬件需要"显示全部串口"的回退入口 */}
-        <Button type="link" size="small" onClick={() => selectSerialPort(true)}>
-          {t('modal.showAllPorts', 'Show all serial ports')}
-        </Button>
+        {!isConnected && (
+          <Button type="link" size="small" onClick={() => selectSerialPort(true)}>
+            {t('modal.showAllPorts', 'Show all serial ports')}
+          </Button>
+        )}
       </div>
     )
   }
@@ -218,7 +247,7 @@ export const SerialPort = ({ setErrMsg }: SerialPortProps) => {
         allowClear={true}
         loading={serialState === 'connecting' || isReconnecting}
         placeholder={t('modal.selectSerial')}
-        onChange={(path) => (path ? openPort(path) : undefined)}
+        onChange={(path) => (path ? openPort(path) : disconnectPort())}
         onOpenChange={(open) => {
           if (open) {
             listPorts()

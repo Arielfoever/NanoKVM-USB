@@ -65,7 +65,7 @@ export const DeviceModal = () => {
     >
       <div className="flex flex-col items-center justify-center space-y-5 py-10">
         <Video setErrMsg={setErrMsg} />
-        <SerialPort setErrMsg={setErrMsg} />
+        <SerialPort setErrMsg={setErrMsg} onUserDisconnect={enterPreviewMode} />
 
         <div className="flex w-[280px] items-center justify-between">
           <span className="text-sm text-neutral-400">{t('modal.autoReconnect')}</span>

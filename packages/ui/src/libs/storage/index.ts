@@ -163,6 +163,11 @@ export function setSerialPort(port: SerialPortRecord): void {
   localStorage.setItem(SERIAL_PORT_KEY, window.JSON.stringify(port))
 }
 
+/** 用户主动断开串口后清除记录，避免下次启动自动连回同一个端口。 */
+export function clearSerialPort(): void {
+  localStorage.removeItem(SERIAL_PORT_KEY)
+}
+
 export function getCaptureMode(): boolean {
   return localStorage.getItem(CAPTURE_MODE_KEY) === 'true'
 }
