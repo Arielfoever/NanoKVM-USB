@@ -21,9 +21,13 @@ release/
 # 本地诊断 / 测试临时产物（勿提交）
 # - .tmp-*：临时解包、测试目录（如 .tmp-e35 内含 Electron dist 的 default_app.asar）
 # - ca.txt / cae.txt：运行 Electron 时捕获的 stdout / stderr 日志
+# - .rebase-scratch/：rebase 临时工作副本
+# - mergeall-report.md：本地 PR 集成报告
 ca.txt
 cae.txt
 .tmp-*
+.rebase-scratch/
+mergeall-report.md
 
 # macOS client build output
 macos/NanoKVM.app/
