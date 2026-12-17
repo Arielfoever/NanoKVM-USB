@@ -103,7 +103,9 @@ jobs:
             arch: x64
             build_script: build:win
             artifact_name: desktop-windows-x64
-          - os: macos-latest
+          # macOS x64 使用原生 Intel runner；arm64 使用 macos-latest（arm64）。
+          # 两个 job 若同时落在 arm64 池，后启动的那个常排队超过 15 分钟被取消。
+          - os: macos-15-intel
             target: macos-x64
             arch: x64
             build_script: build:mac-unsigned-x64
@@ -144,18 +146,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build desktop package
-        if: matrix.os != 'macos-latest'
+        if: ${{ !startsWith(matrix.os, 'macos') }}
         run: pnpm --filter @nanokvm/desktop run ${{ matrix.build_script }}
 
       - name: Build desktop package (macOS, unsigned)
-        if: matrix.os == 'macos-latest'
+        if: startsWith(matrix.os, 'macos')
         env:
           # CI 只验证 macOS 能构建；不签名、不公证，避免依赖发布证书
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: pnpm --filter @nanokvm/desktop run ${{ matrix.build_script }}
 
       - name: Upload Linux/Windows installers
-        if: matrix.os != 'macos-latest'
+        if: ${{ !startsWith(matrix.os, 'macos') }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact_name }}
@@ -168,7 +170,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload macOS installers
-        if: matrix.os == 'macos-latest'
+        if: startsWith(matrix.os, 'macos')
         uses: actions/upload-artifact@v7
         with:
           name: desktop-macos-${{ matrix.arch }}
