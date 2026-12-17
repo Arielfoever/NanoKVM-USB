@@ -179,7 +179,8 @@ jobs:
             target: windows
             build_script: build:win-full
             artifact_name: desktop-windows
-          - os: macos-latest
+          # 使用 Intel macOS runner，避免 arm64 runner 池排队超时；x64/arm64 产物均交叉编译。
+          - os: macos-15-intel
             target: macos
             build_script: build:mac-full
             artifact_name: desktop-macos

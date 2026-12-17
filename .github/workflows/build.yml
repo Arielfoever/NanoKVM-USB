@@ -103,13 +103,13 @@ jobs:
             arch: x64
             build_script: build:win
             artifact_name: desktop-windows-x64
-          # macOS x64 使用原生 Intel runner；arm64 使用 macos-latest（arm64）。
-          # 两个 job 若同时落在 arm64 池，后启动的那个常排队超过 15 分钟被取消。
+          # GitHub 的 arm64（macos-latest）runner 池近期经常排队超过 15 分钟被取消；
+          # 两个 macOS job 都跑 Intel runner，arm64 产物通过 TARGET_ARCH=arm64 交叉编译（脚本已支持）。
           - os: macos-15-intel
             target: macos-x64
             arch: x64
             build_script: build:mac-unsigned-x64
-          - os: macos-latest
+          - os: macos-15-intel
             target: macos-arm64
             arch: arm64
             build_script: build:mac-unsigned-arm64
